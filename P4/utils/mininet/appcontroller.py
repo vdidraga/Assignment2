@@ -1,7 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
 import subprocess
 
-from P2.utils.mininet.shortest_path import ShortestPath
+from shortest_path import ShortestPath
 
 
 class AppController:
