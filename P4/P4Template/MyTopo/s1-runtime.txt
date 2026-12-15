@@ -10,3 +10,4 @@ table_add MyIngress.ipv4_lpm MyIngress.ipv4_forward 10.0.8.8/32 => 08:00:00:00:0
 table_set_default MyIngress.dscp_mark MyIngress.set_dscp 0
 table_add MyIngress.dscp_mark MyIngress.set_dscp 10.0.1.1 => 46
 table_add MyIngress.dscp_mark MyIngress.set_dscp 10.0.2.2 => 0
+table_add MyIngress.ipv4_lpm MyIngress.ipv4_forward 10.0.10.10/32 => 08:00:00:00:00:03 3

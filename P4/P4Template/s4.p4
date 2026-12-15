@@ -4,7 +4,7 @@
 #include <v1model.p4>
 
 const bit<16> TYPE_IPV4 = 0x800;
-
+const bit<8>  PROTO_UDP = 17;
 /*************************************************************************
 *********************** H E A D E R S  ***********************************
 *************************************************************************/
@@ -35,13 +35,21 @@ header ipv4_t {
     ip4Addr_t dstAddr;
 }
 
+header udp_t {
+    bit<16>   srcPort;
+    bit<16>   dstPort;
+    bit<16>   length;
+    bit<16>   checksum;
+}
+
 struct metadata {
-    /* empty */
+    bit<8>    backend_idx;
 }
 
 struct headers {
     ethernet_t   ethernet;
     ipv4_t       ipv4;
+    udp_t        udp;
 }
 
 /*************************************************************************
@@ -67,6 +75,14 @@ parser MyParser(packet_in packet,
     
     state parse_ipv4{
         packet.extract(hdr.ipv4);
+        transition select(hdr.ipv4.protocol){
+            PROTO_UDP: parse_udp;
+            default: accept;
+        }
+    }
+
+    state parse_udp{
+        packet.extract(hdr.udp);
         transition accept;
     }
 }
@@ -120,9 +136,58 @@ control MyIngress(inout headers hdr,
         default_action = NoAction();
     }
 
+    register<bit<8>>(1) rr_counter;
+
+    action lb_select() {
+        bit<8> count;
+        rr_counter.read(count, 0);
+        meta.backend_idx = count & 3;
+        rr_counter.write(0, count + 1);
+    }
+
+    table vip_match {
+        key = {
+            hdr.ipv4.dstAddr: exact;
+        }
+        actions = {
+            lb_select;
+            NoAction;
+        }
+        size = 16;
+        default_action = NoAction();
+    }
+
+        action set_backend(ip4Addr_t dstIp, macAddr_t dstMac, egressSpec_t port) {
+        standard_metadata.egress_spec = port;
+        hdr.ethernet.srcAddr = hdr.ethernet.dstAddr;
+        hdr.ethernet.dstAddr = dstMac;
+        hdr.ipv4.dstAddr = dstIp;
+        hdr.ipv4.ttl = hdr.ipv4.ttl - 1;
+    }
+
+    table backend {
+        key = {
+            meta.backend_idx: exact;
+        }
+        actions = {
+            set_backend;
+            drop;
+            NoAction;
+        }
+        size = 4;
+        default_action = drop();
+    }
+
     apply {
         if (hdr.ipv4.isValid()) {
-            ipv4_lpm.apply();
+            if (vip_match.apply().hit) {
+                backend.apply();
+                if (hdr.udp.isValid()) {
+                    hdr.udp.checksum = 0;
+                }
+            } else {
+                ipv4_lpm.apply();
+            }
         }
     }
 }
@@ -162,6 +227,7 @@ control MyDeparser(packet_out packet, in headers hdr) {
     apply {
         packet.emit(hdr.ethernet);
         packet.emit(hdr.ipv4);
+        packet.emit(hdr.udp);
     }
 }
 
