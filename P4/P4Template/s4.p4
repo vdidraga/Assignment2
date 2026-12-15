@@ -157,7 +157,7 @@ control MyIngress(inout headers hdr,
         default_action = NoAction();
     }
 
-        action set_backend(ip4Addr_t dstIp, macAddr_t dstMac, egressSpec_t port) {
+    action set_backend(ip4Addr_t dstIp, macAddr_t dstMac, egressSpec_t port) {
         standard_metadata.egress_spec = port;
         hdr.ethernet.srcAddr = hdr.ethernet.dstAddr;
         hdr.ethernet.dstAddr = dstMac;

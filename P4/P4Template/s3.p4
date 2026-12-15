@@ -4,7 +4,6 @@
 #include <v1model.p4>
 
 const bit<16> TYPE_IPV4 = 0x800;
-const bit<6>  DSCP_EF = 46;
 
 /*************************************************************************
 *********************** H E A D E R S  ***********************************
@@ -23,8 +22,7 @@ header ethernet_t {
 header ipv4_t {
     bit<4>    version;
     bit<4>    ihl;
-    bit<6>    dscp;
-    bit<2>    ecn;
+    bit<8>    diffserv;
     bit<16>   totalLen;
     bit<16>   identification;
     bit<3>    flags;
@@ -81,7 +79,7 @@ control MyVerifyChecksum(inout headers hdr, inout metadata meta) {
     apply {
         verify_checksum(
             hdr.ipv4.isValid(),
-                { hdr.ipv4.version, hdr.ipv4.ihl, hdr.ipv4.dscp, hdr.ipv4.ecn,
+                { hdr.ipv4.version, hdr.ipv4.ihl, hdr.ipv4.diffserv,
                 hdr.ipv4.totalLen, hdr.ipv4.identification,
                 hdr.ipv4.flags, hdr.ipv4.fragOffset, hdr.ipv4.ttl,
                 hdr.ipv4.protocol, hdr.ipv4.srcAddr, hdr.ipv4.dstAddr },
@@ -101,6 +99,7 @@ control MyIngress(inout headers hdr,
     action drop() {
         mark_to_drop(standard_metadata);
     }
+    
     action ipv4_forward(macAddr_t dstAddr, egressSpec_t port) {
         standard_metadata.egress_spec = port;
         hdr.ethernet.srcAddr = hdr.ethernet.dstAddr;
@@ -123,11 +122,6 @@ control MyIngress(inout headers hdr,
 
     apply {
         if (hdr.ipv4.isValid()) {
-            if (hdr.ipv4.dscp == DSCP_EF) {
-                standard_metadata.priority = 7;
-            } else {
-                standard_metadata.priority = 0;
-            }
             ipv4_lpm.apply();
         }
     }
@@ -151,7 +145,7 @@ control MyComputeChecksum(inout headers hdr, inout metadata meta) {
     apply {
     update_checksum(
     hdr.ipv4.isValid(),
-    { hdr.ipv4.version, hdr.ipv4.ihl, hdr.ipv4.dscp, hdr.ipv4.ecn,
+    { hdr.ipv4.version, hdr.ipv4.ihl, hdr.ipv4.diffserv,
     hdr.ipv4.totalLen, hdr.ipv4.identification,
     hdr.ipv4.flags, hdr.ipv4.fragOffset, hdr.ipv4.ttl,
     hdr.ipv4.protocol, hdr.ipv4.srcAddr, hdr.ipv4.dstAddr },
